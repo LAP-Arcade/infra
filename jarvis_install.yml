@@ -332,6 +332,45 @@
           tags: homeassistant
       tags: always
 
+    - name: Configure Home Assistant days counters
+      tags: homeassistant
+      block:
+        - name: Validate days counter definitions
+          assert:
+            that:
+              - counter.key is string
+              - counter.key | length > 0
+              - counter.key | list | difference('abcdefghijklmnopqrstuvwxyz0123456789_' | list) | length == 0
+              - counter.value is mapping
+              - counter.value.thresholds is defined
+              - counter.value.thresholds is mapping
+              - counter.value.thresholds | length > 0
+              - 0 in counter.value.thresholds
+              - counter.value.thresholds.keys() | select('integer') | list | length == counter.value.thresholds | length
+              - counter.value.thresholds.keys() | min >= 0
+              - counter.value.thresholds.values() | select('string') | list | length == counter.value.thresholds | length
+              - counter.value.thresholds.values() | map('trim') | reject('equalto', '') | list | length == counter.value.thresholds | length
+              - counter.value.name is not defined or (counter.value.name is string and counter.value.name | length > 0)
+            fail_msg: "Invalid days counter definition: {{ counter.key }}"
+          loop: "{{ homeassistant_days_counters | dict2items }}"
+          loop_control:
+            loop_var: counter
+            label: "{{ counter.key }}"
+
+        - name: Install days counter package and dashboard
+          template:
+            src: "homeassistant/{{ item.src }}"
+            dest: "/etc/homeassistant/{{ item.dest }}"
+            owner: root
+            group: root
+            mode: u=rw,g=r,o=r
+          loop:
+            - { src: days_counters.yaml.j2, dest: packages/days_counters.yaml }
+            - { src: days_counters_dashboard.yaml.j2, dest: days_counters_dashboard.yaml }
+          loop_control:
+            label: "{{ item.dest }}"
+          notify: restart homeassistant
+
     - include_role:
         name: dnsmasq
         apply:

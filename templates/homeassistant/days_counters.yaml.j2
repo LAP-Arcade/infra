@@ -1,0 +1,75 @@
+#jinja2:variable_start_string:'[[', variable_end_string:']]'
+lovelace:
+  dashboards:
+    days-counters:
+      mode: yaml
+      title: Days counters
+      icon: mdi:calendar-clock
+      show_in_sidebar: true
+      filename: days_counters_dashboard.yaml
+
+input_datetime:
+{% for id, counter in homeassistant_days_counters.items() %}
+  [[ id ]]_last_completed:
+    name: [[ ('Last ' ~ (counter.name | default(id | replace('_', ' ') | title))) | to_json ]]
+    has_date: true
+    has_time: false
+{% else %}
+  {}
+{% endfor %}
+
+automation:
+{% set alerts = namespace(count=0) %}
+{% for id, counter in homeassistant_days_counters.items() %}
+{% for threshold, color in counter.thresholds | dictsort if color in ['orange', 'red'] %}
+{% set alerts.count = alerts.count + 1 %}
+  - id: days_counter_[[ id ]]_[[ threshold ]]
+    alias: [[ ((counter.name | default(id | replace('_', ' ') | title)) ~ ' - ' ~ color ~ ' threshold') | to_json ]]
+    triggers:
+      - trigger: numeric_state
+        entity_id: sensor.days_since_[[ id ]]
+        above: [[ threshold - 1 ]]
+    actions:
+      - action: notify.mechadon
+        data:
+          message: [[ (':' ~ color ~ '_circle: {{ trigger.to_state.state }} days since ' ~ (counter.name | default(id | replace('_', ' ') | title))) | to_json ]]
+          target: '1237542502417039440'
+    mode: single
+{% endfor %}
+{% endfor %}
+{% if alerts.count == 0 %}
+  []
+{% endif %}
+
+template:
+  - sensor:
+{% for id, counter in homeassistant_days_counters.items() %}
+      - name: [[ ('Days since ' ~ (counter.name | default(id | replace('_', ' ') | title))) | to_json ]]
+        default_entity_id: sensor.days_since_[[ id ]]
+        unique_id: days_since_[[ id ]]
+        unit_of_measurement: days
+        availability: >-
+          {{ as_datetime(states('input_datetime.[[ id ]]_last_completed'), default=none) is not none
+             and as_datetime(states('input_datetime.[[ id ]]_last_completed'), default=none).date() <= now().date() }}
+        state: >-
+          {{ (now().date() - as_datetime(states('input_datetime.[[ id ]]_last_completed'), default=none).date()).days
+             if as_datetime(states('input_datetime.[[ id ]]_last_completed'), default=none) is not none
+             and as_datetime(states('input_datetime.[[ id ]]_last_completed'), default=none).date() <= now().date()
+             else none }}
+{% else %}
+      []
+{% endfor %}
+
+script:
+{% for id, counter in homeassistant_days_counters.items() %}
+  mark_[[ id ]]_completed:
+    alias: [[ ('Mark ' ~ (counter.name | default(id | replace('_', ' ') | title)) ~ ' completed') | to_json ]]
+    sequence:
+      - action: input_datetime.set_datetime
+        target:
+          entity_id: input_datetime.[[ id ]]_last_completed
+        data:
+          date: "{{ now().strftime('%Y-%m-%d') }}"
+{% else %}
+  {}
+{% endfor %}

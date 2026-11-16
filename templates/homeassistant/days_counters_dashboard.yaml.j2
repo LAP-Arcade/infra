@@ -1,0 +1,45 @@
+#jinja2:variable_start_string:'[[', variable_end_string:']]'
+title: Compteurs
+views:
+  - title: Compteurs
+    type: sections
+    # max_columns: 3
+    sections:
+{% for id, counter in homeassistant_days_counters.items() %}
+      - type: grid
+        cards:
+          - type: gauge
+            name: [[ ('Since ' ~ (counter.name | default(id | replace('_', ' ') | title))) | to_json ]]
+            entity: sensor.days_since_[[ id ]]
+            min: 0
+            max: [[ [14, (counter.thresholds.keys() | max) * 2] | max ]]
+            needle: true
+            grid_options:
+              columns: 12
+            segments:
+{% for threshold, color in counter.thresholds | dictsort %}
+              - from: [[ threshold ]]
+                color: [[ color | to_json ]]
+{% endfor %}
+          - type: button
+            entity: script.mark_[[ id ]]_completed
+            name: [[ ('Mark ' ~ (counter.name | default(id | replace('_', ' ') | title)) ~ ' completed') | to_json ]]
+            show_name: false
+            icon: mdi:check
+            grid_options:
+              columns: 3
+              rows: auto
+            tap_action:
+              action: perform-action
+              perform_action: script.turn_on
+              target:
+                entity_id: script.mark_[[ id ]]_completed
+          - type: entities
+            grid_options:
+              columns: 9
+            entities:
+              - entity: input_datetime.[[ id ]]_last_completed
+                name: Last
+{% else %}
+      []
+{% endfor %}
